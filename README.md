@@ -49,3 +49,8 @@ most recent error. Failed telemetry and event deliveries are stored persistently
 inside Home Assistant and retried every five minutes (up to 500 records).
 
 Use the integration's **Reconfigure** action to safely change the logger URL.
+
+## Development and maintenance
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the data contract, queue behavior,
+source layout, validation steps, and HACS release workflow.
