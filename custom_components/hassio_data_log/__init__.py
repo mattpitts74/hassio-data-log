@@ -26,6 +26,7 @@ from .const import (
     CONF_ENTITY_ID,
     CONF_INTERVAL,
     CONF_LOGGER_URL,
+    CONF_SENSORS,
     CONF_SENSOR_ID,
     CONF_SENSOR_KEY,
     DOMAIN,
