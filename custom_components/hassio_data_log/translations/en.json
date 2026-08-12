@@ -1,0 +1,44 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hassio Data Log",
+        "description": "Enter the logger URL. It will be checked before saving.",
+        "data": {"logger_url": "Logger URL"}
+      },
+      "reconfigure": {
+        "title": "Update logger URL",
+        "description": "Enter the Hassio Data Log URL. It will be checked before saving.",
+        "data": {"logger_url": "Logger URL"}
+      }
+    },
+    "error": {"cannot_connect": "Could not reach a healthy Hassio Data Log service at this URL."},
+    "abort": {"already_configured": "Hassio Data Log is already configured."}
+  },
+  "options": {
+    "step": {
+      "init": {"menu_options": {"add_sensor": "Add sensor", "edit_sensor": "Change sensor frequency", "remove_sensor": "Remove sensor"}},
+      "add_sensor": {
+        "title": "Add sensor",
+        "description": "Choose an entity, a stable database key (for example garden_light), and a logging frequency.",
+        "data": {"entity_id": "Entity", "sensor_key": "Database sensor key", "interval": "Logging frequency"},
+        "error": {"entity_already_configured": "This entity is already being logged."}
+      },
+      "remove_sensor": {"title": "Remove sensor", "data": {"id": "Sensor"}},
+      "edit_sensor": {
+        "title": "Change sensor settings",
+        "description": "Choose the sensor, then update its stable database key or logging frequency.",
+        "data": {"id": "Sensor to update", "sensor_key": "Database sensor key", "interval": "New logging frequency"}
+      }
+    },
+    "abort": {
+      "no_sensors_configured": "No sensors are configured.",
+      "sensor_not_found": "The selected sensor no longer exists in this configuration."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "delivery_status": {"name": "Delivery status"}
+    }
+  }
+}

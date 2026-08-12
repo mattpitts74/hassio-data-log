@@ -1,0 +1,16 @@
+log_event:
+  name: Log event
+  description: Store a free-form event from a Home Assistant automation.
+  fields:
+    event_type:
+      required: true
+      selector:
+        text:
+    message:
+      required: false
+      selector:
+        text:
+    data:
+      required: false
+      selector:
+        object:
