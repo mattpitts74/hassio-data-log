@@ -89,20 +89,27 @@ class HassioDataLogRuntime:
             interval = INTERVALS.get(sensor.get(CONF_INTERVAL))
             if interval is None:
                 continue
+
+            async def async_scheduled_sensor_log(
+                now: datetime, configured_sensor: dict[str, Any] = sensor
+            ) -> None:
+                await self.async_log_sensor(configured_sensor)
+
             self._unsubscribers.append(
                 async_track_time_interval(
                     self.hass,
-                    lambda now, configured_sensor=sensor: self.hass.async_create_task(
-                        self.async_log_sensor(configured_sensor)
-                    ),
+                    async_scheduled_sensor_log,
                     interval,
                 )
             )
             self.hass.async_create_task(self.async_log_sensor(sensor))
+        async def async_retry_queue(now: datetime) -> None:
+            await self.async_flush_queue()
+
         self._unsubscribers.append(
             async_track_time_interval(
                 self.hass,
-                lambda now: self.hass.async_create_task(self.async_flush_queue()),
+                async_retry_queue,
                 QUEUE_RETRY_INTERVAL,
             )
         )
