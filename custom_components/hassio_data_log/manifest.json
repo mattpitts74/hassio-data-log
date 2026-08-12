@@ -8,5 +8,5 @@
   "issue_tracker": "https://github.com/mattpitts74/hassio-data-log/issues",
   "iot_class": "local_push",
   "single_config_entry": true,
-  "version": "0.2.3"
+  "version": "0.2.4"
 }
