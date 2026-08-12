@@ -154,23 +154,32 @@ The source workspace for the full logger application is separate from this
 repository. The integration-only repository intentionally contains no database
 credentials, backups, Docker files, or logger server code.
 
-### Local source location
+### Canonical local source location
 
-The working copy used for integration development is:
-
-```text
-/home/mattpitts74/docker/hassio_db/greenhouse_logger/custom_components/hassio_data_log/
-```
-
-This is the copy to edit during logger-application work. It is **not** a Git
-checkout. The publishable integration repository is:
+The publishable integration repository is the single source of truth:
 
 ```text
 https://github.com/mattpitts74/hassio-data-log
 ```
 
-Before publishing, copy or apply the intended changes from the local source
-location into a clean clone of that repository and compare the directories.
+Keep a local Git clone of this repository and make integration changes there.
+For example:
+
+```bash
+git clone https://github.com/mattpitts74/hassio-data-log.git \
+  /home/mattpitts74/docker/hassio_db/hassio-data-log
+```
+
+The integration copy currently embedded in the larger logger workspace is:
+
+```text
+/home/mattpitts74/docker/hassio_db/greenhouse_logger/custom_components/hassio_data_log/
+```
+
+Treat it as a reference or local integration-test copy only; do not develop in
+both places or copy changes between them as a routine workflow. If a change
+must be tested against the full logger application, deploy it from a tagged
+HACS release to Home Assistant, then validate the logger API/database there.
 Do not copy the wider `greenhouse_logger` workspace to HACS or to the public
 repository.
 
@@ -199,16 +208,23 @@ repositories. It contains only the integration.
 
 Use this sequence for every publishable integration update:
 
-1. Edit and test the local source at
-   `/home/mattpitts74/docker/hassio_db/greenhouse_logger/custom_components/hassio_data_log/`.
-2. Clone or update a clean checkout of `mattpitts74/hassio-data-log`, then copy
-   only the changed integration files and documentation into it.
-3. Review `git diff`, run the Python/JSON checks above, and confirm that every
+1. In the local `hassio-data-log` Git clone, update `main` and make the change.
+   Do not edit the embedded `greenhouse_logger/custom_components` copy as part
+   of the normal release workflow.
+
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   ```
+
+2. Review `git diff`, run the Python/JSON checks above, and confirm that every
    constant used by new runtime code is imported. This catches startup-only
    failures that syntax checks alone cannot find.
-4. Update `custom_components/hassio_data_log/manifest.json` using SemVer and
+
+3. Update `custom_components/hassio_data_log/manifest.json` using SemVer and
    update `README.md`/this document when user-visible behavior changes.
-5. Commit and push directly to `main` when that is the intended release path:
+
+4. Commit and push directly to `main` when that is the intended release path:
 
    ```bash
    git switch main
@@ -218,7 +234,7 @@ Use this sequence for every publishable integration update:
    git push origin main
    ```
 
-6. Create a matching **published** GitHub release from `main`; HACS discovers
+5. Create a matching **published** GitHub release from `main`; HACS discovers
    releases, not only commits. For example:
 
    ```bash
@@ -226,10 +242,11 @@ Use this sequence for every publishable integration update:
      --target main --title v0.2.10 --generate-notes
    ```
 
-7. In HACS, run **Update information** for Hassio Data Log if the release does
-   not appear immediately, then download the new version.
-8. Restart Home Assistant to load the updated custom integration.
-9. Verify all of the following before considering the release complete:
+6. Create a Home Assistant backup, then in HACS run **Update information** for
+   Hassio Data Log if the release does not appear immediately. Download the
+   new version—metadata refresh alone does not update the installed files.
+7. Restart Home Assistant to load the updated custom integration.
+8. Verify all of the following before considering the release complete:
 
    - HACS shows installed version = available version, with no pending update.
    - **Settings → Devices & services** shows Hassio Data Log as loaded.
@@ -241,7 +258,7 @@ Use this sequence for every publishable integration update:
 
 If a custom integration fails after restart, inspect the Home Assistant system
 log for `hassio_data_log` before making another release. Fix the error, bump the
-patch version again, publish a new matching release, then repeat steps 7–9.
+patch version again, publish a new matching release, then repeat steps 6–8.
 
 Users add this repository through **HACS → Integrations → Custom repositories**
 with type **Integration**. HACS owns the files under
@@ -250,6 +267,8 @@ to overwrite an HACS-managed installation after this migration.
 
 ## Planned improvement candidates
 
+- Add GitHub Actions for HACS validation and Hassfest, and require them before
+  publishing a release.
 - Add HA-native config-flow and runtime tests using the Home Assistant test
   framework.
 - Add an explicit idempotency key to the logger API and queue envelopes.
