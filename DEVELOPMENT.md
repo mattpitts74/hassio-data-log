@@ -115,7 +115,18 @@ The integration provides a **Delivery status** sensor. Its attributes include:
 - most recent successful and failed delivery timestamps;
 - most recent failure summary;
 - number of configured sensors.
+- number of sources currently queued or unavailable;
 - active schedules and the most recent scheduled callback timestamp.
+
+`configured_source_details` is the per-source diagnostic list. Each entry has
+the HA entity ID, database key, interval, current status, and—once sampled—the
+latest sample and successful upload times. `Uploaded` means the logger API
+accepted the post; `Queued` means delivery will be retried; `Unavailable` means
+the source currently has no usable HA state.
+
+Use `hassio_data_log.log_now` from Developer Tools to test all configured
+sources immediately, or pass `entity_id` to test just one source. Confirm the
+result in Delivery status and, when needed, in the logger database.
 
 Use this entity first when checking a reporting problem. Logger-side checks are
 also available in its `telemetry_reading` and `automation_event` tables.
@@ -143,6 +154,26 @@ The source workspace for the full logger application is separate from this
 repository. The integration-only repository intentionally contains no database
 credentials, backups, Docker files, or logger server code.
 
+### Local source location
+
+The working copy used for integration development is:
+
+```text
+/home/mattpitts74/docker/hassio_db/greenhouse_logger/custom_components/hassio_data_log/
+```
+
+This is the copy to edit during logger-application work. It is **not** a Git
+checkout. The publishable integration repository is:
+
+```text
+https://github.com/mattpitts74/hassio-data-log
+```
+
+Before publishing, copy or apply the intended changes from the local source
+location into a clean clone of that repository and compare the directories.
+Do not copy the wider `greenhouse_logger` workspace to HACS or to the public
+repository.
+
 Before releasing an integration update:
 
 ```bash
@@ -161,16 +192,56 @@ Also test manually on live HA:
 6. Temporarily make the logger unavailable only if safe; confirm the queue
    grows, then recovers after the service returns.
 
-## HACS release workflow
+## GitHub and HACS update workflow
 
 This repository is public because HACS cannot install private GitHub
 repositories. It contains only the integration.
 
-1. Update the integration version in `manifest.json` using SemVer.
-2. Update this document and `README.md` when behavior or setup changes.
-3. Commit and push to `main`.
-4. Create a GitHub release with a matching tag, for example `v0.2.1`.
-5. HACS will offer that release as an update after its refresh interval.
+Use this sequence for every publishable integration update:
+
+1. Edit and test the local source at
+   `/home/mattpitts74/docker/hassio_db/greenhouse_logger/custom_components/hassio_data_log/`.
+2. Clone or update a clean checkout of `mattpitts74/hassio-data-log`, then copy
+   only the changed integration files and documentation into it.
+3. Review `git diff`, run the Python/JSON checks above, and confirm that every
+   constant used by new runtime code is imported. This catches startup-only
+   failures that syntax checks alone cannot find.
+4. Update `custom_components/hassio_data_log/manifest.json` using SemVer and
+   update `README.md`/this document when user-visible behavior changes.
+5. Commit and push directly to `main` when that is the intended release path:
+
+   ```bash
+   git switch main
+   git pull --ff-only origin main
+   git add README.md DEVELOPMENT.md custom_components/hassio_data_log/
+   git commit -m "Describe the change"
+   git push origin main
+   ```
+
+6. Create a matching **published** GitHub release from `main`; HACS discovers
+   releases, not only commits. For example:
+
+   ```bash
+   gh release create v0.2.10 --repo mattpitts74/hassio-data-log \
+     --target main --title v0.2.10 --generate-notes
+   ```
+
+7. In HACS, run **Update information** for Hassio Data Log if the release does
+   not appear immediately, then download the new version.
+8. Restart Home Assistant to load the updated custom integration.
+9. Verify all of the following before considering the release complete:
+
+   - HACS shows installed version = available version, with no pending update.
+   - **Settings → Devices & services** shows Hassio Data Log as loaded.
+   - `sensor.delivery_status` is available and its
+     `configured_source_details` attribute is present.
+   - Call `hassio_data_log.log_now` for one low-risk configured source; it
+     becomes `Uploaded`, the queue stays at zero, and the logger database gets
+     a new `telemetry_reading` row.
+
+If a custom integration fails after restart, inspect the Home Assistant system
+log for `hassio_data_log` before making another release. Fix the error, bump the
+patch version again, publish a new matching release, then repeat steps 7–9.
 
 Users add this repository through **HACS → Integrations → Custom repositories**
 with type **Integration**. HACS owns the files under
