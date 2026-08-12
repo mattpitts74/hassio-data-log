@@ -6,14 +6,15 @@ import asyncio
 import logging
 import math
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
@@ -59,7 +60,10 @@ class HassioDataLogRuntime:
         self._store = Store[dict[str, Any]](hass, QUEUE_STORE_VERSION, f"{QUEUE_STORE_KEY}.{entry.entry_id}")
         self._queue: list[dict[str, Any]] = []
         self._lock = asyncio.Lock()
-        self._tasks: list[asyncio.Task[None]] = []
+        self._unsubscribers: list[Callable[[], None]] = []
+        self._delivery_tasks: set[asyncio.Task[None]] = set()
+        self.scheduler_started: datetime | None = None
+        self.last_scheduled_run: datetime | None = None
         self.last_success: datetime | None = None
         self.last_failure: datetime | None = None
         self.failure_count = 0
@@ -77,6 +81,10 @@ class HassioDataLogRuntime:
             "last_failure": self.last_failure.isoformat() if self.last_failure else None,
             "last_error": self.last_error,
             "configured_sensors": len(self.entry.options.get("sensors", [])),
+            "active_schedules": len(self._unsubscribers),
+            "active_delivery_tasks": len(self._delivery_tasks),
+            "scheduler_started": self.scheduler_started.isoformat() if self.scheduler_started else None,
+            "last_scheduled_run": self.last_scheduled_run.isoformat() if self.last_scheduled_run else None,
         }
 
     async def async_start(self) -> None:
@@ -86,39 +94,60 @@ class HassioDataLogRuntime:
             interval = INTERVALS.get(sensor.get(CONF_INTERVAL))
             if interval is None:
                 continue
-            self._tasks.append(
-                self.entry.async_create_background_task(
+            self._unsubscribers.append(
+                async_track_time_interval(
                     self.hass,
-                    self._async_sensor_loop(sensor, interval),
-                    f"{DOMAIN}_{sensor.get(CONF_SENSOR_KEY, sensor[CONF_SENSOR_ID])}",
+                    self._make_sensor_schedule_callback(sensor),
+                    interval,
                 )
             )
-        self._tasks.append(
-            self.entry.async_create_background_task(
-                self.hass, self._async_queue_loop(), f"{DOMAIN}_queue_retry"
+            self._async_start_delivery(self.async_log_sensor(sensor))
+        self._unsubscribers.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_queue_schedule_callback,
+                INTERVALS["5m"],
             )
         )
+        self._async_start_delivery(self.async_flush_queue())
+        self.scheduler_started = datetime.now(timezone.utc)
         self._notify_status()
 
     async def async_stop(self) -> None:
-        for task in self._tasks:
+        for unsubscribe in self._unsubscribers:
+            unsubscribe()
+        self._unsubscribers.clear()
+        for task in self._delivery_tasks:
             task.cancel()
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks.clear()
+        if self._delivery_tasks:
+            await asyncio.gather(*self._delivery_tasks, return_exceptions=True)
+        self._delivery_tasks.clear()
         await self._save_queue()
 
-    async def _async_sensor_loop(self, sensor: dict[str, Any], interval) -> None:
-        """Log one sensor immediately, then repeatedly at its configured interval."""
-        while True:
-            await self.async_log_sensor(sensor)
-            await asyncio.sleep(interval.total_seconds())
+    def _make_sensor_schedule_callback(self, sensor: dict[str, Any]) -> Callable[[datetime], None]:
+        """Create the synchronous callback required by HA's interval helper."""
 
-    async def _async_queue_loop(self) -> None:
-        """Retry persistent queued records on a fixed, independent cadence."""
-        while True:
-            await self.async_flush_queue()
-            await asyncio.sleep(300)
+        @callback
+        def _async_log_scheduled_sensor(now: datetime) -> None:
+            self.last_scheduled_run = now
+            self._notify_status()
+            self._async_start_delivery(self.async_log_sensor(sensor))
+
+        return _async_log_scheduled_sensor
+
+    @callback
+    def _async_queue_schedule_callback(self, now: datetime) -> None:
+        """Schedule a persistent-queue retry from Home Assistant's timer."""
+        self._async_start_delivery(self.async_flush_queue())
+
+    @callback
+    def _async_start_delivery(self, coroutine) -> None:
+        """Start and retain a delivery task until it has completed."""
+        task = self.entry.async_create_background_task(
+            self.hass, coroutine, f"{DOMAIN}_delivery", eager_start=True
+        )
+        self._delivery_tasks.add(task)
+        task.add_done_callback(self._delivery_tasks.discard)
 
     async def async_log_sensor(self, sensor: dict[str, Any]) -> None:
         entity_id = sensor[CONF_ENTITY_ID]

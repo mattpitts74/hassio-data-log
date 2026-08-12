@@ -85,7 +85,8 @@ friendly-name fallback, and interval key.
 
 `HassioDataLogRuntime` owns all HTTP delivery.
 
-1. Each configured entity posts once after setup, then on its selected interval.
+1. Each configured entity posts once after setup, then a Home Assistant
+   `async_track_time_interval` callback schedules later posts at its selected interval.
 2. The HTTP client retries one transient failure after one second.
 3. If delivery still fails, the record is appended to a Home Assistant
    `Store`-backed queue, surviving restarts.
@@ -114,6 +115,7 @@ The integration provides a **Delivery status** sensor. Its attributes include:
 - most recent successful and failed delivery timestamps;
 - most recent failure summary;
 - number of configured sensors.
+- active schedules and the most recent scheduled callback timestamp.
 
 Use this entity first when checking a reporting problem. Logger-side checks are
 also available in its `telemetry_reading` and `automation_event` tables.

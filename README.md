@@ -24,7 +24,8 @@ Open the integration's **Configure** menu and select **Add sensor**. Choose:
 - the Home Assistant entity;
 - a logging interval (1, 5, 15, 30, or 60 minutes).
 
-The integration sends an initial reading immediately. It includes the entity ID,
+The integration sends an initial reading immediately, then uses Home Assistant's
+event-loop timer at the selected cadence. It includes the entity ID,
 friendly name, unit, device class, and state class with each reading. A stable
 database key such as `garden_light` is created automatically from the friendly
 name.
@@ -45,8 +46,9 @@ action:
 ## Reliability and diagnostics
 
 The integration exposes a **Delivery status** sensor. Its attributes include
-logger reachability, queued record count, last successful delivery, and the
-most recent error. Failed telemetry and event deliveries are stored persistently
+logger reachability, queued record count, last successful delivery, the most
+recent error, active schedules, and the most recent scheduler tick. Failed
+telemetry and event deliveries are stored persistently
 inside Home Assistant and retried every five minutes (up to 500 records).
 
 Use the integration's **Reconfigure** action to safely change the logger URL.
