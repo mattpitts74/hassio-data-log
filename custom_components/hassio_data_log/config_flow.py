@@ -10,7 +10,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
-from homeassistant.helpers import config_validation as cv
+from homeassistant.util import slugify
 
 from .const import (
     CONF_ENTITY_ID,
@@ -110,7 +110,9 @@ class OptionsFlow(config_entries.OptionsFlow):
             sensors.append(
                 {
                     CONF_SENSOR_ID: uuid4().hex,
-                    CONF_SENSOR_KEY: user_input[CONF_SENSOR_KEY].strip(),
+                    CONF_SENSOR_KEY: self._new_sensor_key(
+                        user_input[CONF_ENTITY_ID], sensors
+                    ),
                     CONF_ENTITY_ID: user_input[CONF_ENTITY_ID],
                     CONF_INTERVAL: user_input[CONF_INTERVAL],
                     CONF_FRIENDLY_NAME: self._friendly_name(user_input[CONF_ENTITY_ID]),
@@ -146,7 +148,6 @@ class OptionsFlow(config_entries.OptionsFlow):
             if sensor is None:
                 return self.async_abort(reason="sensor_not_found")
             sensor[CONF_INTERVAL] = user_input[CONF_INTERVAL]
-            sensor[CONF_SENSOR_KEY] = user_input[CONF_SENSOR_KEY].strip()
             sensor[CONF_FRIENDLY_NAME] = self._friendly_name(sensor[CONF_ENTITY_ID])
             return self.async_create_entry(title="", data={CONF_SENSORS: sensors})
         return self.async_show_form(
@@ -159,7 +160,6 @@ class OptionsFlow(config_entries.OptionsFlow):
         return vol.Schema(
             {
                 vol.Required(CONF_ENTITY_ID): selector.EntitySelector(),
-                vol.Required(CONF_SENSOR_KEY): cv.slug,
                 vol.Required(CONF_INTERVAL, default="5m"): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=[
@@ -177,7 +177,6 @@ class OptionsFlow(config_entries.OptionsFlow):
                 vol.Required(CONF_SENSOR_ID): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=self._sensor_options(sensors))
                 ),
-                vol.Required(CONF_SENSOR_KEY): cv.slug,
                 vol.Required(CONF_INTERVAL, default="5m"): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=[
@@ -209,3 +208,14 @@ class OptionsFlow(config_entries.OptionsFlow):
     def _friendly_name(self, entity_id: str) -> str:
         state = self.hass.states.get(entity_id)
         return str(state.attributes.get("friendly_name") or entity_id) if state else entity_id
+
+    def _new_sensor_key(self, entity_id: str, sensors: list[dict[str, Any]]) -> str:
+        """Derive a readable, unique stable key without making users type one."""
+        base = slugify(self._friendly_name(entity_id)) or slugify(entity_id) or "sensor"
+        used = {sensor.get(CONF_SENSOR_KEY) for sensor in sensors}
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        return candidate

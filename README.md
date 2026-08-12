@@ -22,11 +22,12 @@ The setup flow verifies the logger health endpoint before saving.
 Open the integration's **Configure** menu and select **Add sensor**. Choose:
 
 - the Home Assistant entity;
-- a stable database key such as `garden_light`;
 - a logging interval (1, 5, 15, 30, or 60 minutes).
 
 The integration sends an initial reading immediately. It includes the entity ID,
-friendly name, unit, device class, and state class with each reading.
+friendly name, unit, device class, and state class with each reading. A stable
+database key such as `garden_light` is created automatically from the friendly
+name.
 
 ## Log an automation event
 

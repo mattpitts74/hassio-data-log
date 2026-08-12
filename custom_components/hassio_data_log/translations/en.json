@@ -20,15 +20,15 @@
       "init": {"menu_options": {"add_sensor": "Add sensor", "edit_sensor": "Change sensor frequency", "remove_sensor": "Remove sensor"}},
       "add_sensor": {
         "title": "Add sensor",
-        "description": "Choose an entity, a stable database key (for example garden_light), and a logging frequency.",
-        "data": {"entity_id": "Entity", "sensor_key": "Database sensor key", "interval": "Logging frequency"},
+        "description": "Choose an entity and logging frequency. A stable database key is created automatically from its friendly name.",
+        "data": {"entity_id": "Entity", "interval": "Logging frequency"},
         "error": {"entity_already_configured": "This entity is already being logged."}
       },
       "remove_sensor": {"title": "Remove sensor", "data": {"id": "Sensor"}},
       "edit_sensor": {
         "title": "Change sensor settings",
-        "description": "Choose the sensor, then update its stable database key or logging frequency.",
-        "data": {"id": "Sensor to update", "sensor_key": "Database sensor key", "interval": "New logging frequency"}
+        "description": "Choose the sensor and its new logging frequency.",
+        "data": {"id": "Sensor to update", "interval": "New logging frequency"}
       }
     },
     "abort": {

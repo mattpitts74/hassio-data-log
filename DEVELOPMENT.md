@@ -69,11 +69,11 @@ The integration has one config entry. Its data holds the logger URL.
 
 - **Initial setup** validates `GET /health` before creating the entry.
 - **Reconfigure** changes the URL and validates it before reloading.
-- **Options → Add sensor** selects an entity, requires a `sensor_key`, and
-  selects 1, 5, 15, 30, or 60 minute logging.
-- **Options → Change sensor frequency** also allows the stable database key to
-  be changed. The selection label uses the HA friendly name, current interval,
-  and key.
+- **Options → Add sensor** selects an entity and chooses 1, 5, 15, 30, or 60
+  minute logging. It derives a readable, collision-safe `sensor_key` from the
+  entity's friendly name automatically.
+- **Options → Change sensor frequency** updates only the schedule. The
+  selection label uses the HA friendly name, current interval, and key.
 - **Options → Remove sensor** stops future scheduled posts but does not delete
   historic database records.
 
