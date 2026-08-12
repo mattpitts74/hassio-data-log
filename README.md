@@ -43,13 +43,26 @@ action:
         zone: north_bed
 ```
 
-## Reliability and diagnostics
+## Logging visibility and diagnostics
 
-The integration exposes a **Delivery status** sensor. Its attributes include
-logger reachability, queued record count, last successful delivery, the most
-recent error, active schedules, and the most recent scheduler tick. Failed
-telemetry and event deliveries are stored persistently
-inside Home Assistant and retried every five minutes (up to 500 records).
+The integration creates one **Hassio Data Log** device with a **Delivery
+status** sensor. It keeps the entity list uncluttered while making every
+configured source visible in the sensor's attributes:
+
+- logger reachability, queued record count, last successful delivery, and the
+  most recent error;
+- a count of sources with an issue; and
+- `configured_source_details`, listing each entity, database key, interval,
+  latest sample/upload time, and current result (`Uploaded`, `Queued`, or
+  `Unavailable`).
+
+Add the Delivery status entity to a dashboard as a native Tile card, then tap
+it to inspect the source list. Failed telemetry and event deliveries are stored
+persistently inside Home Assistant and retried every five minutes (up to 500
+records).
+
+Use `hassio_data_log.log_now` from Developer Tools to immediately log all
+configured sources, or select one entity to test only that source.
 
 Use the integration's **Reconfigure** action to safely change the logger URL.
 

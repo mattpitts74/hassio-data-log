@@ -14,3 +14,11 @@ log_event:
       required: false
       selector:
         object:
+log_now:
+  name: Log now
+  description: Immediately log all configured sources, or one selected source.
+  fields:
+    entity_id:
+      required: false
+      selector:
+        entity:

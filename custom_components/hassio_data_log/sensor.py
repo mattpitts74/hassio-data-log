@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -32,6 +33,13 @@ class HassioDataLogStatusSensor(SensorEntity):
     def __init__(self, runtime: HassioDataLogRuntime) -> None:
         self._runtime = runtime
         self._attr_unique_id = f"{runtime.entry.entry_id}_delivery_status"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, runtime.entry.entry_id)},
+            name="Hassio Data Log",
+            manufacturer="Hassio Data Log",
+            model="Logger integration",
+            configuration_url=runtime.entry.data["logger_url"],
+        )
 
     @property
     def native_value(self) -> str:

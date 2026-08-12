@@ -17,6 +17,7 @@ CONF_FRIENDLY_NAME = "friendly_name"
 CONF_SENSOR_KEY = "sensor_key"
 
 SERVICE_LOG_EVENT = "log_event"
+SERVICE_LOG_NOW = "log_now"
 ATTR_EVENT_TYPE = "event_type"
 ATTR_MESSAGE = "message"
 ATTR_DATA = "data"

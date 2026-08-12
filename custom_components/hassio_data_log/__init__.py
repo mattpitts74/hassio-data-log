@@ -49,6 +49,8 @@ SERVICE_SCHEMA = vol.Schema(
     }
 )
 
+LOG_NOW_SERVICE_SCHEMA = vol.Schema({vol.Optional(CONF_ENTITY_ID): cv.entity_id})
+
 
 class HassioDataLogRuntime:
     """Manage delivery, retry, and status for one config entry."""
@@ -69,6 +71,7 @@ class HassioDataLogRuntime:
         self.failure_count = 0
         self.last_error: str | None = None
         self.reachable: bool | None = None
+        self._source_status: dict[str, dict[str, Any]] = {}
 
     @property
     def status(self) -> dict[str, Any]:
@@ -81,11 +84,33 @@ class HassioDataLogRuntime:
             "last_failure": self.last_failure.isoformat() if self.last_failure else None,
             "last_error": self.last_error,
             "configured_sensors": len(self.entry.options.get("sensors", [])),
+            "sources_with_issues": sum(
+                detail.get("status") in {"Unavailable", "Queued"}
+                for detail in self.source_details
+            ),
             "active_schedules": len(self._unsubscribers),
             "active_delivery_tasks": len(self._delivery_tasks),
             "scheduler_started": self.scheduler_started.isoformat() if self.scheduler_started else None,
             "last_scheduled_run": self.last_scheduled_run.isoformat() if self.last_scheduled_run else None,
+            "configured_source_details": self.source_details,
         }
+
+    @property
+    def source_details(self) -> list[dict[str, Any]]:
+        """Return compact, useful health information for configured sources."""
+        details = []
+        for sensor in self.entry.options.get(CONF_SENSORS, []):
+            sensor_id = sensor[CONF_SENSOR_ID]
+            details.append(
+                {
+                    "entity_id": sensor[CONF_ENTITY_ID],
+                    "sensor_key": sensor.get(CONF_SENSOR_KEY) or sensor_id,
+                    "friendly_name": sensor.get(CONF_FRIENDLY_NAME) or sensor[CONF_ENTITY_ID],
+                    "interval": sensor.get(CONF_INTERVAL),
+                    **self._source_status.get(sensor_id, {"status": "Waiting for first sample"}),
+                }
+            )
+        return details
 
     async def async_start(self) -> None:
         stored = await self._store.async_load()
@@ -151,12 +176,15 @@ class HassioDataLogRuntime:
 
     async def async_log_sensor(self, sensor: dict[str, Any]) -> None:
         entity_id = sensor[CONF_ENTITY_ID]
+        sensor_id = sensor[CONF_SENSOR_ID]
         state = self.hass.states.get(entity_id)
         if state is None or state.state.lower() in UNAVAILABLE_STATES:
             _LOGGER.debug("Skipping unavailable telemetry entity %s", entity_id)
+            self._update_source_status(sensor_id, status="Unavailable", last_error="Entity has no usable state")
             return
         attributes = state.attributes
-        await self.async_deliver(
+        self._update_source_status(sensor_id, status="Uploading", last_sampled=datetime.now(timezone.utc))
+        delivered = await self.async_deliver(
             "/log/telemetry",
             {
                 "sensor_key": sensor.get(CONF_SENSOR_KEY) or sensor[CONF_SENSOR_ID],
@@ -167,21 +195,29 @@ class HassioDataLogRuntime:
                 "device_class": attributes.get("device_class"),
                 "state_class": attributes.get("state_class"),
             },
+            source_id=sensor_id,
         )
+        if delivered:
+            self._update_source_status(sensor_id, status="Uploaded", last_uploaded=datetime.now(timezone.utc), last_error=None)
+        else:
+            self._update_source_status(sensor_id, status="Queued", last_error=self.last_error)
 
     async def async_log_event(self, payload: dict[str, Any]) -> None:
         await self.async_deliver("/log/event", payload)
 
-    async def async_deliver(self, path: str, payload: dict[str, Any]) -> None:
+    async def async_deliver(
+        self, path: str, payload: dict[str, Any], source_id: str | None = None
+    ) -> bool:
         async with self._lock:
             if self._queue and not await self._async_flush_queue_locked():
-                await self._async_enqueue(path, payload)
-                return
+                await self._async_enqueue(path, payload, source_id)
+                return False
             if await self.client.post(path, payload):
                 self._record_success()
-                return
+                return True
             self._record_failure(f"Delivery to {path} failed")
-            await self._async_enqueue(path, payload)
+            await self._async_enqueue(path, payload, source_id)
+            return False
 
     async def async_flush_queue(self) -> None:
         async with self._lock:
@@ -192,15 +228,24 @@ class HassioDataLogRuntime:
             record = self._queue[0]
             if not await self.client.post(record["path"], record["payload"]):
                 self._record_failure(f"Queued delivery to {record['path']} failed")
+                if source_id := record.get("source_id"):
+                    self._update_source_status(source_id, status="Queued", last_error=self.last_error)
                 await self._save_queue()
                 return False
             self._queue.pop(0)
             self._record_success()
+            if source_id := record.get("source_id"):
+                self._update_source_status(
+                    source_id, status="Uploaded", last_uploaded=datetime.now(timezone.utc), last_error=None
+                )
             await self._save_queue()
         return True
 
-    async def _async_enqueue(self, path: str, payload: dict[str, Any]) -> None:
-        self._queue.append({"path": path, "payload": payload})
+    async def _async_enqueue(self, path: str, payload: dict[str, Any], source_id: str | None = None) -> None:
+        record = {"path": path, "payload": payload}
+        if source_id:
+            record["source_id"] = source_id
+        self._queue.append(record)
         if len(self._queue) > MAX_QUEUE_SIZE:
             self._queue = self._queue[-MAX_QUEUE_SIZE:]
             _LOGGER.warning("Hassio Data Log queue reached %s records; oldest records were discarded", MAX_QUEUE_SIZE)
@@ -226,6 +271,13 @@ class HassioDataLogRuntime:
     def _notify_status(self) -> None:
         async_dispatcher_send(self.hass, f"{SIGNAL_STATUS_UPDATED}_{self.entry.entry_id}")
 
+    def _update_source_status(self, sensor_id: str, **updates: Any) -> None:
+        """Update a configured source's transient delivery diagnostics."""
+        status = self._source_status.setdefault(sensor_id, {})
+        for key, value in updates.items():
+            status[key] = value.isoformat() if isinstance(value, datetime) else value
+        self._notify_status()
+
 
 def _coerce_state_value(value: str) -> str | int | float | bool:
     if value.lower() in {"true", "false"}:
@@ -238,15 +290,18 @@ def _coerce_state_value(value: str) -> str | int | float | bool:
 
 
 def _async_register_event_service(hass: HomeAssistant) -> None:
-    if hass.services.has_service(DOMAIN, SERVICE_LOG_EVENT):
-        return
-
-    async def handle_log_event(call: ServiceCall) -> None:
+    async def _get_runtime() -> HassioDataLogRuntime | None:
         runtimes: dict[str, HassioDataLogRuntime] = hass.data[DOMAIN]
         if not runtimes:
             _LOGGER.error("Hassio Data Log is not configured")
+            return None
+        return next(iter(runtimes.values()))
+
+    async def handle_log_event(call: ServiceCall) -> None:
+        runtime = await _get_runtime()
+        if runtime is None:
             return
-        await next(iter(runtimes.values())).async_log_event(
+        await runtime.async_log_event(
             {
                 "event_type": call.data[ATTR_EVENT_TYPE],
                 "message": call.data.get(ATTR_MESSAGE),
@@ -254,7 +309,22 @@ def _async_register_event_service(hass: HomeAssistant) -> None:
             }
         )
 
-    hass.services.async_register(DOMAIN, SERVICE_LOG_EVENT, handle_log_event, schema=SERVICE_SCHEMA)
+    async def handle_log_now(call: ServiceCall) -> None:
+        runtime = await _get_runtime()
+        if runtime is None:
+            return
+        entity_id = call.data.get(CONF_ENTITY_ID)
+        sensors = runtime.entry.options.get(CONF_SENSORS, [])
+        selected = [sensor for sensor in sensors if sensor[CONF_ENTITY_ID] == entity_id] if entity_id else sensors
+        if entity_id and not selected:
+            _LOGGER.warning("%s is not configured for Hassio Data Log", entity_id)
+            return
+        await asyncio.gather(*(runtime.async_log_sensor(sensor) for sensor in selected))
+
+    if not hass.services.has_service(DOMAIN, SERVICE_LOG_EVENT):
+        hass.services.async_register(DOMAIN, SERVICE_LOG_EVENT, handle_log_event, schema=SERVICE_SCHEMA)
+    if not hass.services.has_service(DOMAIN, SERVICE_LOG_NOW):
+        hass.services.async_register(DOMAIN, SERVICE_LOG_NOW, handle_log_now, schema=LOG_NOW_SERVICE_SCHEMA)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
