@@ -28,7 +28,8 @@ The integration sends an initial reading immediately, then uses Home Assistant's
 event-loop timer at the selected cadence. It includes the entity ID,
 friendly name, unit, device class, and state class with each reading. A stable
 database key such as `garden_light` is created automatically from the friendly
-name.
+name. The selected interval is included too, allowing the logger to identify
+gaps accurately in long-term charts and summaries.
 
 ## Log an automation event
 

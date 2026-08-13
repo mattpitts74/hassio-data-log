@@ -197,6 +197,7 @@ class HassioDataLogRuntime:
                 "unit_of_measurement": attributes.get("unit_of_measurement"),
                 "device_class": attributes.get("device_class"),
                 "state_class": attributes.get("state_class"),
+                "logging_interval_seconds": int(INTERVALS[sensor[CONF_INTERVAL]].total_seconds()),
             },
             source_id=sensor_id,
         )

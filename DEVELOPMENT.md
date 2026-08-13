@@ -81,6 +81,10 @@ Configured sensor details are stored in the config entry's options. A sensor
 record contains an opaque internal ID, entity ID, stable `sensor_key`, saved
 friendly-name fallback, and interval key.
 
+The telemetry payload also includes the selected interval in seconds. The
+logger uses it only to assess data completeness in summaries; Home Assistant
+remains responsible for the actual schedule.
+
 ## Reliability behavior
 
 `HassioDataLogRuntime` owns all HTTP delivery.
